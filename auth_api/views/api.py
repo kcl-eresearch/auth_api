@@ -184,7 +184,7 @@ Return a list of user's SSH public keys in text format
 
 
 @api_v1.route(f"/public/ssh_keys/<username>", methods=["GET"])
-def api_get_ssh_keys(username):
+def api_get_ssh_keys_txt(username):
     keys = get_user_ssh_keys(username)
     if keys == False:
         return txt_response(
