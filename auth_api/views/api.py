@@ -26,6 +26,10 @@ Authenticate request based on path, method and user
 
 
 def auth_request(path, method, user):
+    # Anyone can access /public
+    if re.match(r"^/api/v[0-9]+/public", path):
+        return True
+
     # Deny anonymous access
     if user in ["", None]:
         sys.stderr.write("Access denied: empty username\n")
@@ -33,10 +37,6 @@ def auth_request(path, method, user):
 
     # Allow anyone to access status page
     if re.match(r"^/api/v[0-9]+/status$", path):
-        return True
-
-    # Anyone can access /public
-    if re.match(r"^/api/v[0-9]+/public", path):
         return True
 
     # Deny users not in config file
