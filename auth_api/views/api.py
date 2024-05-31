@@ -26,6 +26,10 @@ Authenticate request based on path, method and user
 
 
 def auth_request(path, method, user):
+    # Anyone can access /public
+    if re.match(r"^/api/v[0-9]+/public", path):
+        return True
+
     # Deny anonymous access
     if user in ["", None]:
         sys.stderr.write("Access denied: empty username\n")
@@ -96,6 +100,13 @@ def api_response(data, code=200):
     resp = Response(json.dumps(data), status=code, content_type="application/json")
     return resp
 
+"""
+Send plain-text response
+"""
+
+def txt_response(text, code=200):
+    resp = Response(text, status=code, content_type="text/plain")
+    return resp
 
 """
 Initalise and authenticate
@@ -167,6 +178,24 @@ def api_get_ssh_keys(username):
 
     return api_response({"status": "OK", "keys": make_serializable(keys)})
 
+"""
+Return a list of user's SSH public keys in text format
+"""
+
+
+@api_v1.route(f"/public/ssh_keys/<username>", methods=["GET"])
+def api_get_ssh_keys_txt(username):
+    keys = get_user_ssh_keys(username)
+    if keys == False:
+        return txt_response(
+            "SSH key retrieval failed", 500
+        )
+
+    response = ""
+    for key in keys:
+        response += "%s %s\n" % (key["type"], key["pub_key"])
+
+    return txt_response(response)
 
 """
 Return a list of user's VPN keys
