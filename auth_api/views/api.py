@@ -11,7 +11,7 @@ import tempfile
 import traceback
 import uuid
 import yaml
-from auth_api.common import make_serializable, send_key_change_email, send_email, get_db, validate_ssh_key
+from auth_api.common import make_serializable, send_key_change_email, send_email, get_db, validate_ssh_key, is_ip_allowed
 from auth_api.user import *
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
@@ -739,6 +739,11 @@ def api_auth_ssh_access(username, ip_address):
     if not user_id:
         return api_response({"status": "ERROR", "detail": "User not found"}, 404)
 
+    if not is_ip_allowed(ip_address):
+        return api_response(
+            {"status": "OK", "result": "REJECT", "reason": "IP location not allowed"}, 451
+        )
+
     db = get_db()
 
     ip_address_found = False
@@ -795,8 +800,14 @@ Authenticate user SSH access without MFA
 """
 
 
-@api_v1.route(f"/ssh_auth_no_mfa/<username>", methods=["GET"])
-def api_auth_ssh_access_no_mfa(username):
+
+@api_v1.route(f"/ssh_auth_no_mfa/<username>/<ip_address>", methods=["GET"])
+def api_auth_ssh_access_no_mfa(username, ip_address):
+    if not is_ip_allowed(ip_address):
+        return api_response(
+            {"status": "OK", "result": "REJECT", "reason": "IP location not allowed"}, 451
+        )
+
     config = current_app.config
     keys = get_user_ssh_keys(username)
     if keys == False:
@@ -804,36 +815,7 @@ def api_auth_ssh_access_no_mfa(username):
             {"status": "ERROR", "detail": "SSH key retrieval failed"}, 500
         )
 
-    is_service_account = False
-    for regex in config["authapi"]["service_account_regex"]:
-        if re.match(regex, username):
-            is_service_account = True
-    if is_service_account:
-        valid_keys = []
-        for key in keys:
-            if key["access_type"] == "any":
-                continue
-
-            if key["allowed_ips"] == None:
-                continue
-
-            try:
-                allowed_ips = json.loads(key["allowed_ips"])
-            except:
-                continue
-
-            if type(allowed_ips) != list:
-                continue
-
-            if len(allowed_ips) == 0:
-                continue
-
-            valid_keys.append(key)
-
-    else:
-        valid_keys = keys
-
-    return api_response({"status": "OK", "keys": make_serializable(valid_keys)})
+    return api_response({"status": "OK", "keys": make_serializable(keys)})
 
 """
 Notify users of expiring VPN certs

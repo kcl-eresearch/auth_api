@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import ipaddress
 import jinja2
 import os
 import re
@@ -120,6 +121,57 @@ def send_email(recipient_address, message):
 
     return True
 
+"""
+Check if IP address is not in banned countries list, using one-month cache
+or via https://api.country.is/
+"""
+
+def is_ip_allowed(ip_address):
+    if ipaddress.ip_address(ip_address).is_private:
+        return True
+
+    db = get_db()
+    banned_countries = current_app.config["banned_countries"]
+
+    try:
+        with db.cursor() as cursor:
+            cursor.execute(
+                "SELECT country_code, updated_at FROM geoip_cache WHERE ip_address = %s", (ip_address,)
+            )
+            result = cursor.fetchall()
+    except Exception:
+        sys.stderr.write("Failed retrieving geoip cache from database:\n")
+        sys.stderr.write(traceback.format_exc())
+        return False
+
+    if len(result) > 0:
+        # Check if cache is older than one month
+        if result[0]["updated_at"] and (datetime.datetime.now() - result[0]["updated_at"]).days < 30:
+            country_code = result[0]["country_code"]
+            return country_code not in banned_countries
+
+    # If not cached or cache is old, fetch from API
+    try:
+        response = requests.get(f"https://api.country.is/{ip_address}")
+        if response.status_code == 200:
+            country_code = response.json().get("country")
+            # Update cache
+            with db.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO geoip_cache (ip_address, country_code, updated_at) VALUES (%s, %s, NOW()) "
+                    "ON DUPLICATE KEY UPDATE country_code = VALUES(country_code), updated_at = NOW()",
+                    (ip_address, country_code)
+                )
+                db.commit()
+            return country_code not in banned_countries
+        else:
+            sys.stderr.write(f"Failed fetching country for IP {ip_address}: {response.status_code}\n")
+            return False
+    except Exception as e:
+        sys.stderr.write(f"Error fetching country for IP {ip_address}: {e}\n")
+        return False
+
+    return False # Default to not allowed if something goes wrong
 
 """
 Send email notification to user notifying of key changes

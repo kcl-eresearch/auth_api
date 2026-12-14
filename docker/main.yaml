@@ -19,3 +19,7 @@ service_account_regex:
 
 dashboard:
   enabled: true
+
+banned_countries:
+- XX
+- ZZ
