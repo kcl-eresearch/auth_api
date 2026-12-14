@@ -131,7 +131,7 @@ def is_ip_allowed(ip_address):
         return True
 
     db = get_db()
-    banned_countries = current_app.config["banned_countries"]
+    config = current_app.config["authapi"]
 
     try:
         with db.cursor() as cursor:
@@ -148,7 +148,7 @@ def is_ip_allowed(ip_address):
         # Check if cache is older than one month
         if result[0]["updated_at"] and (datetime.datetime.now() - result[0]["updated_at"]).days < 30:
             country_code = result[0]["country_code"]
-            return country_code not in banned_countries
+            return country_code not in config["banned_countries"]
 
     # If not cached or cache is old, fetch from API
     try:
@@ -163,7 +163,7 @@ def is_ip_allowed(ip_address):
                     (ip_address, country_code)
                 )
                 db.commit()
-            return country_code not in banned_countries
+            return country_code not in config["banned_countries"]
         else:
             sys.stderr.write(f"Failed fetching country for IP {ip_address}: {response.status_code}\n")
             return False
